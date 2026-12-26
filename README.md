@@ -134,7 +134,8 @@ Keep the optional model within 5M parameters and use the same dataset and evalua
 | Method / change (optional) | Validation PPL ↓ | Parameters |
 | :--- | ---: | ---: |
 | Baseline (Problem 2) | 8.1587 | 4,902,400 |
-| Your experiment | 6.8717 | 4,902,912 |
+| Pre-LN | 6.8717 | 4,902,912 |
+| RoPE | 6.9706 | 4,869,632 |
 
 Add rows as needed if you attempt this problem; otherwise, you may omit this table. Make a separate, meaningful commit for each improvement or experiment, and push your changes to GitHub as you work.
 
