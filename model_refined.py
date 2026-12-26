@@ -25,6 +25,14 @@ def get_batch(data, batch_size, block_size, device="cpu", generator=None):
     y = data[positions + 1].to(device)
     return x, y
 
+def apply_rope(x, cos, sin):
+    x_even = x[..., 0::2]
+    x_odd = x[..., 1::2]
+    rotated_even = x_even * cos - x_odd * sin
+    rotated_odd = x_even * sin + x_odd * cos
+    return torch.stack(
+        (rotated_even, rotated_odd), dim=-1
+    ).flatten(-2)
 
 class CausalSelfAttention(nn.Module):
     def __init__(self, config):
@@ -33,6 +41,11 @@ class CausalSelfAttention(nn.Module):
         self.n_embd = config.n_embd
         self.head_dim = config.n_embd // config.n_head
         self.block_size = config.block_size
+        inv_freq = 1.0 / (10000 ** (torch.arange(0, self.head_dim, 2).float() / self.head_dim))
+        positions = torch.arange(self.block_size).float()
+        angles = torch.outer(positions, inv_freq)
+        self.register_buffer("cos", angles.cos(), persistent=False)
+        self.register_buffer("sin", angles.sin(), persistent=False)
         self.c_attn = nn.Linear(config.n_embd, 3 * config.n_embd)
         self.c_proj = nn.Linear(config.n_embd, config.n_embd)
         self.attn_dropout = nn.Dropout(config.dropout)
@@ -51,6 +64,10 @@ class CausalSelfAttention(nn.Module):
         # Each of q, k, v has shape (B, number of heads, T, head size).
         q, k, v = [a.reshape(batch_size, length, self.n_head, self.head_dim)
                    .transpose(1, 2) for a in (q, k, v)]
+        cos = self.cos[:length]
+        sin = self.sin[:length]
+        q = apply_rope(q, cos, sin)
+        k = apply_rope(k, cos, sin)
         # True means the query may attend to the key position.
         mask = self.causal_mask[:, :, :length, :length]
         # Copy your implementation of 2a from model.py or implement an alternative.
@@ -66,17 +83,13 @@ class CausalSelfAttention(nn.Module):
 class MLP(nn.Module):
     def __init__(self, config):
         super().__init__()
-        hidden_dim = (8 * config.n_embd) // 3
-        self.gate_proj = nn.Linear(config.n_embd, hidden_dim)
-        self.up_proj = nn.Linear(config.n_embd, hidden_dim)
-        self.c_proj = nn.Linear(hidden_dim, config.n_embd)
+        self.c_fc = nn.Linear(config.n_embd, 4 * config.n_embd)
+        self.gelu = nn.GELU(approximate="tanh")
+        self.c_proj = nn.Linear(4 * config.n_embd, config.n_embd)
         self.dropout = nn.Dropout(config.dropout)
 
     def forward(self, x):
-        gate = F.silu(self.gate_proj(x))
-        value = self.up_proj(x)
-        x = gate * value
-        return self.dropout(self.c_proj(x))
+        return self.dropout(self.c_proj(self.gelu(self.c_fc(x))))
 
 
 class Block(nn.Module):
@@ -90,8 +103,8 @@ class Block(nn.Module):
     def forward(self, x):
         """Transformer block."""
         # Copy your implementation of 2b from model.py or implement an alternative.
-        x = self.ln_1(x + self.attn(x))
-        x = self.ln_2(x + self.mlp(x))
+        x = x + self.attn(self.ln_1(x))
+        x = x + self.mlp(self.ln_2(x))
         return x
 
 
@@ -100,9 +113,9 @@ class GPT(nn.Module):
         super().__init__()
         self.config = config
         self.wte = nn.Embedding(config.vocab_size, config.n_embd)
-        self.wpe = nn.Embedding(config.block_size, config.n_embd)
         self.drop = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
+        self.ln_f = nn.LayerNorm(config.n_embd, eps=1e-5)
         # Unembedding: map each embedding to scores for the vocabulary.
         self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)
         self.apply(self._init_weights)
@@ -123,13 +136,12 @@ class GPT(nn.Module):
 
     def forward(self, idx):
         """Predict next-token logits of shape (B, T, V), where V=512."""
-        positions = torch.arange(idx.shape[1], device=idx.device)
         token_embeddings = self.wte(idx)
-        position_embeddings = self.wpe(positions)
         # Copy your implementation of 2c from model.py or implement an alternative.
-        x = self.drop(token_embeddings + position_embeddings)
+        x = self.drop(token_embeddings)
         for block in self.blocks:
             x = block(x)
+        x = self.ln_f(x)
         return self.lm_head(x)
 
     def num_parameters(self):
