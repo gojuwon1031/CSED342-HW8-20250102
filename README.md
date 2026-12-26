@@ -146,6 +146,32 @@ Add rows as needed if you attempt this problem; otherwise, you may omit this tab
 
 **Evaluation:** Up to 20 additional points will be awarded based on a qualitative assessment of your work, considering the improvement in validation PPL, the variety and depth of the methods attempted, the quality of implementation, and the explanation and analysis of results. A lower PPL alone does not guarantee full credit. Meaningful attempts that do not improve PPL will also be considered.
 
+### Reproducing the Experiments
+
+Each experiment was committed separately. The current
+`model_refined.py` corresponds to the final model combining
+Pre-LN, RoPE, and SwiGLU.
+
+To reproduce an earlier experiment, check out the corresponding
+commit and use its checkpoint directory.
+
+| Experiment | Commit | Checkpoint directory |
+|---|---|---|
+| Pre-LN | c57e035 | runs/preln |
+| RoPE | 1493e27 | runs/rope |
+| SwiGLU | 8cff144 | runs/swiglu |
+| Pre-LN + RoPE | 1bf3c42 | runs/preln_rope |
+| Pre-LN + SwiGLU | f338e2b | runs/preln_swiglu |
+| RoPE + SwiGLU | 1d044bc | runs/rope_swiglu |
+| Pre-LN + RoPE + SwiGLU | 39e4307 | runs/preln_rope_swiglu |
+
+Training and evaluation commands for the final model:
+
+```bash
+python train.py --module model_refined --out runs/preln_rope_swiglu --device auto
+python evaluate.py --module model_refined --checkpoint runs/preln_rope_swiglu/best.pt --split val
+```
+
 ## 5. Submit
 
 Prepare one report covering Problems 1 and 2; a paper template is not required. The main text must not exceed 8 pages, excluding references. Add Problem 3 only if attempted.
