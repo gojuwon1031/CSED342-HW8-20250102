@@ -139,6 +139,7 @@ Keep the optional model within 5M parameters and use the same dataset and evalua
 | SwiGLU | 7.5829 | 4,901,368 |
 | Pre-LN + RoPE | 6.0653 | 4,870,144 |
 | Pre-LN + SwiGLU | 5.9337 | 4,901,880 |
+| RoPE + SwiGLU | 6.5934 | 4,868,600 |
 
 Add rows as needed if you attempt this problem; otherwise, you may omit this table. Make a separate, meaningful commit for each improvement or experiment, and push your changes to GitHub as you work.
 
